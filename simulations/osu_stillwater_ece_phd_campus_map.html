@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OSU Stillwater Campus Guide | ECE PhD Map</title>
+    <!-- Tailwind CSS for modern responsive UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet.js CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for crisp UI & Marker Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f8fafc;
+        }
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+        /* Custom Leaflet Popup Styling */
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            padding: 4px;
+            border-top: 4px solid #FE5C00;
+        }
+        .leaflet-popup-content {
+            margin: 12px 14px;
+            min-width: 230px;
+        }
+        /* Custom Marker Pin */
+        .custom-pin {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            transition: transform 0.2s ease;
+        }
+        .custom-pin:hover {
+            transform: rotate(-45deg) scale(1.12);
+        }
+        .custom-pin i {
+            transform: rotate(45deg);
+            color: white;
+            font-size: 14px;
+        }
+        /* Subtle pulsing animation for Home marker */
+        .pulse-ring {
+            position: absolute;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: rgba(239, 68, 68, 0.35);
+            animation: pulse 2s infinite;
+            top: 0;
+            left: 0;
+            z-index: -1;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.9; }
+            100% { transform: scale(2.2); opacity: 0; }
+        }
+        /* Custom Scrollbar for Sidebar */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Border Street Badge on Map */
+        .street-label {
+            background: rgba(30, 41, 59, 0.85);
+            color: #ffffff;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            white-space: nowrap;
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+        }
+        /* OSU Accent Utilities */
+        .bg-osu-orange { background-color: #FE5C00; }
+        .text-osu-orange { color: #FE5C00; }
+        .border-osu-orange { border-color: #FE5C00; }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col md:flex-row relative text-slate-800">
+
+    <!-- Mobile Header & Toggle Button -->
+    <div class="md:hidden bg-slate-900 text-white px-4 py-3 flex items-center justify-between z-30 shadow-md">
+        <div class="flex items-center space-x-2">
+            <div class="w-8 h-8 rounded-lg bg-osu-orange flex items-center justify-center font-bold text-sm shadow">OSU</div>
+            <div>
+                <h1 class="font-bold text-sm leading-tight">ECE PhD Campus Guide</h1>
+                <p class="text-[10px] text-slate-400">26 N University Pl • Stillwater</p>
+            </div>
+        </div>
+        <button id="mobile-toggle" class="bg-slate-800 hover:bg-slate-700 p-2 rounded-lg text-sm flex items-center space-x-1.5 border border-slate-700 transition">
+            <i class="fas fa-bars"></i>
+            <span>Locations</span>
+        </button>
+    </div>
+
+    <!-- Collapsible Sidebar -->
+    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 w-80 md:w-96 bg-white border-r border-slate-200 flex flex-col z-20 transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out shadow-2xl md:shadow-none h-full">
+        
+        <!-- Sidebar Header (Desktop) -->
+        <div class="p-5 bg-slate-900 text-white flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-osu-orange flex items-center justify-center font-bold text-lg shadow-lg">
+                    <i class="fas fa-graduation-cap"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base leading-tight">OSU Campus Guide</h1>
+                    <p class="text-xs text-slate-300 mt-0.5">ECE PhD • 26 N University Pl</p>
+                </div>
+            </div>
+            <button id="mobile-close" class="md:hidden text-slate-400 hover:text-white p-1">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+        </div>
+
+        <!-- Quick Action: Walking Route Toggle -->
+        <div class="p-3 bg-orange-50 border-b border-orange-100">
+            <button id="route-toggle-btn" class="w-full py-2.5 px-3 bg-white hover:bg-orange-100/60 border border-orange-300 text-slate-800 rounded-xl font-semibold text-xs flex items-center justify-between shadow-sm transition group">
+                <span class="flex items-center space-x-2">
+                    <span class="w-6 h-6 rounded-full bg-osu-orange text-white flex items-center justify-center text-[11px]">
+                        <i class="fas fa-walking"></i>
+                    </span>
+                    <span>Route: <strong>Home → ATRC</strong></span>
+                </span>
+                <span id="route-status-badge" class="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider group-hover:bg-orange-200 transition">Show</span>
+            </button>
+            <!-- Distance/Time Info Banner (Hidden until toggled) -->
+            <div id="route-info-banner" class="hidden mt-2 p-2.5 bg-white rounded-lg border border-orange-200 text-xs flex items-center justify-between shadow-sm">
+                <div class="flex items-center space-x-2">
+                    <i class="fas fa-route text-osu-orange"></i>
+                    <div>
+                        <span class="font-bold text-slate-800">~0.85 mi</span>
+                        <span class="text-slate-500">• ~17 min walk</span>
+                    </div>
+                </div>
+                <a href="https://www.google.com/maps/dir/?api=1&origin=36.1313,-97.0808&destination=36.1254,-97.0688&travelmode=walking" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-osu-orange hover:underline flex items-center space-x-1">
+                    <span>Google Maps</span>
+                    <i class="fas fa-external-link-alt text-[9px]"></i>
+                </a>
+            </div>
+        </div>
+
+        <!-- Category Filter Chips -->
+        <div class="px-3 pt-3 pb-2 border-b border-slate-100">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 px-1">Filter Locations</p>
+            <div class="flex flex-wrap gap-1.5" id="filter-container">
+                <button data-filter="all" class="filter-btn active px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-white shadow-sm transition">All</button>
+                <button data-filter="home" class="filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-red-50 hover:text-red-700 transition flex items-center space-x-1">
+                    <span class="w-2 h-2 rounded-full bg-red-500"></span><span>Home</span>
+                </button>
+                <button data-filter="engineering" class="filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-blue-50 hover:text-blue-700 transition flex items-center space-x-1">
+                    <span class="w-2 h-2 rounded-full bg-blue-600"></span><span>Engineering</span>
+                </button>
+                <button data-filter="landmarks" class="filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-orange-50 hover:text-orange-700 transition flex items-center space-x-1">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Landmarks</span>
+                </button>
+                <button data-filter="food" class="filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center space-x-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Food</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Locations List -->
+        <div id="locations-list" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2">
+            <!-- Dynamically populated by JavaScript -->
+        </div>
+
+        <!-- How to Orient Yourself: Compass Key -->
+        <div class="p-3 bg-slate-50 border-t border-slate-200 text-xs">
+            <div class="flex items-center justify-between mb-2">
+                <span class="font-bold text-slate-700 flex items-center space-x-1.5">
+                    <i class="far fa-compass text-osu-orange"></i>
+                    <span>Campus Grid Orientation</span>
+                </span>
+                <button id="reset-view-btn" class="text-[11px] font-semibold text-blue-600 hover:underline">Reset Map</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                <div class="bg-white p-1.5 rounded border border-slate-200 flex items-center space-x-1.5">
+                    <span class="font-bold text-slate-800 w-4 text-center">N</span>
+                    <span class="text-slate-600 truncate">Hall of Fame Ave</span>
+                </div>
+                <div class="bg-white p-1.5 rounded border border-slate-200 flex items-center space-x-1.5">
+                    <span class="font-bold text-slate-800 w-4 text-center">S</span>
+                    <span class="text-slate-600 truncate">University Ave</span>
+                </div>
+                <div class="bg-white p-1.5 rounded border border-slate-200 flex items-center space-x-1.5">
+                    <span class="font-bold text-slate-800 w-4 text-center">E</span>
+                    <span class="text-slate-600 truncate">Washington St / Strip</span>
+                </div>
+                <div class="bg-white p-1.5 rounded border border-slate-200 flex items-center space-x-1.5">
+                    <span class="font-bold text-slate-800 w-4 text-center">W</span>
+                    <span class="text-slate-600 truncate">Western Rd</span>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Map Container -->
+    <main class="flex-1 relative h-full">
+        <div id="map"></div>
+
+        <!-- Floating Top-Right Map Layer Switcher & Google Maps Button -->
+        <div class="absolute top-3 right-3 z-[400] flex flex-col sm:flex-row gap-2">
+            <a href="https://www.google.com/maps/@36.1256,-97.0715,15z" target="_blank" rel="noopener noreferrer" 
+               class="bg-white hover:bg-slate-50 text-slate-800 px-3 py-2 rounded-xl shadow-md border border-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition">
+                <i class="fab fa-google text-osu-orange"></i>
+                <span class="hidden sm:inline">Open Area in Google Maps</span>
+                <span class="sm:hidden">Google Maps</span>
+            </a>
+        </div>
+    </main>
+
+    <!-- Main Application Script -->
+    <script>
+        // ------------------------------------------------------------
+        // 1. Campus Locations Data
+        // ------------------------------------------------------------
+        const locations = [
+            {
+                id: 'home',
+                name: '26 N University Place (Apt #12)',
+                category: 'home',
+                categoryLabel: 'Home Anchor',
+                coords: [36.1313, -97.0808],
+                icon: 'fa-home',
+                color: '#ef4444', // Red
+                badgeClass: 'bg-red-100 text-red-700',
+                description: 'Your apartment on the northwest side of campus. Walk south or southeast to enter the main engineering district.',
+                tip: 'Approximate location on N University Place. Keep Hall of Fame Ave to the south as your shortcut east toward the stadium & labs.'
+            },
+            {
+                id: 'atrc',
+                name: 'Advanced Technology Research Center (ATRC)',
+                category: 'engineering',
+                categoryLabel: 'Engineering & Research',
+                coords: [36.1254, -97.0688],
+                icon: 'fa-microchip',
+                color: '#2563eb', // Blue
+                badgeClass: 'bg-blue-100 text-blue-700',
+                description: '801 W Athletic Ave. Main hub for graduate research and faculty-driven ECE labs.',
+                tip: 'Likely your primary "Advanced Lab" building. Located just south of Boone Pickens Stadium.'
+            },
+            {
+                id: 'eng-south',
+                name: 'Engineering South',
+                category: 'engineering',
+                categoryLabel: 'Engineering & Research',
+                coords: [36.1246, -97.0689],
+                icon: 'fa-building',
+                color: '#4f46e5', // Indigo
+                badgeClass: 'bg-indigo-100 text-indigo-700',
+                description: 'Home of the Electrical & Computer Engineering (ECE) Department offices, faculty, and advising.',
+                tip: 'Right next to ATRC—easy 1-2 minute walk between the two buildings.'
+            },
+            {
+                id: 'eng-north',
+                name: 'Engineering North',
+                category: 'engineering',
+                categoryLabel: 'Engineering & Research',
+                coords: [36.1260, -97.0685],
+                icon: 'fa-flask',
+                color: '#4f46e5', // Indigo
+                badgeClass: 'bg-indigo-100 text-indigo-700',
+                description: 'Additional engineering classrooms, offices, and basement laboratory facilities.',
+                tip: 'Directly across Athletic Ave from Boone Pickens Stadium.'
+            },
+            {
+                id: 'endeavor',
+                name: 'ENDEAVOR',
+                category: 'engineering',
+                categoryLabel: 'Engineering & Research',
+                coords: [36.1262, -97.0671],
+                icon: 'fa-tools',
+                color: '#2563eb', // Blue
+                badgeClass: 'bg-blue-100 text-blue-700',
+                description: 'CEAT 72,000 sq ft hands-on fabrication, prototyping, soldering, and instrumentation facility.',
+                tip: 'Great resource for hardware prototyping, PCB work, and specialized instruments.'
+            },
+            {
+                id: 'library',
+                name: 'Edmon Low Library',
+                category: 'landmarks',
+                categoryLabel: 'Landmark / Compass',
+                coords: [36.1241, -97.0695],
+                icon: 'fa-book-open',
+                color: '#f59e0b', // Amber
+                badgeClass: 'bg-amber-100 text-amber-800',
+                description: 'The heart of campus featuring a tall green copper spire. Best quiet study spaces and journal access.',
+                tip: 'If you ever get turned around, look up for the spire—almost every main path leads here.'
+            },
+            {
+                id: 'stadium',
+                name: 'Boone Pickens Stadium',
+                category: 'landmarks',
+                categoryLabel: 'Landmark / Compass',
+                coords: [36.1256, -97.0665],
+                icon: 'fa-football-ball',
+                color: '#f59e0b', // Amber
+                badgeClass: 'bg-amber-100 text-amber-800',
+                description: 'Iconic brick football stadium anchoring the north edge of the academic campus.',
+                tip: 'If you see the stadium, you are at the north end right above the engineering buildings.'
+            },
+            {
+                id: 'student-union',
+                name: 'Student Union',
+                category: 'landmarks',
+                categoryLabel: 'Landmark / Compass',
+                coords: [36.1211, -97.0706],
+                icon: 'fa-university',
+                color: '#f59e0b', // Amber
+                badgeClass: 'bg-amber-100 text-amber-800',
+                description: 'Central spot for dining, the OSU Bookstore, and student services (including your OSU ID card).',
+                tip: 'Located on the southeast edge of the core campus along University Ave.'
+            },
+            {
+                id: 'old-central',
+                name: 'Old Central & Theta Pond',
+                category: 'landmarks',
+                categoryLabel: 'Landmark / Compass',
+                coords: [36.1220, -97.0685],
+                icon: 'fa-feather-alt',
+                color: '#f59e0b', // Amber
+                badgeClass: 'bg-amber-100 text-amber-800',
+                description: 'Historic 1894 brick building sitting beside the scenic duck pond.',
+                tip: 'Peaceful break spot just a short walk south from Engineering South.'
+            },
+            {
+                id: 'colvin',
+                name: 'Colvin Recreation Center',
+                category: 'landmarks',
+                categoryLabel: 'Landmark / Compass',
+                coords: [36.1248, -97.0778],
+                icon: 'fa-dumbbell',
+                color: '#f59e0b', // Amber
+                badgeClass: 'bg-amber-100 text-amber-800',
+                description: 'Main campus gym, pool, indoor track, and fitness facility.',
+                tip: 'Located on the west side—very convenient to visit from 26 N University Place.'
+            },
+            {
+                id: 'the-strip',
+                name: 'The Strip (Washington St)',
+                category: 'food',
+                categoryLabel: 'Food & Essentials',
+                coords: [36.1228, -97.0638],
+                icon: 'fa-utensils',
+                color: '#10b981', // Emerald
+                badgeClass: 'bg-emerald-100 text-emerald-700',
+                description: 'The go-to street on the east border of campus for quick food, coffee shops, and student hangouts.',
+                tip: 'Easy walk east from Engineering South or the Library for lunch or coffee.'
+            }
+        ];
+
+        // ------------------------------------------------------------
+        // 2. Initialize Leaflet Map & Tile Layers
+        // ------------------------------------------------------------
+        const DEFAULT_CENTER = [36.1256, -97.0715];
+        const DEFAULT_ZOOM = 15;
+
+        const map = L.map('map', {
+            center: DEFAULT_CENTER,
+            zoom: DEFAULT_ZOOM,
+            zoomControl: true
+        });
+
+        // Clean Voyager base map (Default)
+        const voyagerLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap &copy; CARTO',
+            maxZoom: 19
+        });
+
+        // Standard OpenStreetMap layer
+        const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        });
+
+        // Satellite Imagery (Esri World Imagery)
+        const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 19
+        });
+
+        // Set Voyager as default
+        voyagerLayer.addTo(map);
+
+        // Layer control toggle (bottom-right so it doesn't crowd the Google Maps button)
+        L.control.layers(
+            {
+                "Clean Campus Map": voyagerLayer,
+                "OpenStreetMap": osmLayer,
+                "Satellite View": satelliteLayer
+            },
+            null,
+            { position: 'bottomright' }
+        ).addTo(map);
+
+        // ------------------------------------------------------------
+        // 3. Add Subtle Border Street Orientation Labels
+        // ------------------------------------------------------------
+        const borderStreets = [
+            { text: 'N • Hall of Fame Ave', coords: [36.1288, -97.0715] },
+            { text: 'S • University Ave', coords: [36.1202, -97.0715] },
+            { text: 'E • Washington St', coords: [36.1245, -97.0620] },
+            { text: 'W • Western Rd', coords: [36.1255, -97.0815] }
+        ];
+
+        borderStreets.forEach(street => {
+            L.marker(street.coords, {
+                interactive: false,
+                icon: L.divIcon({
+                    className: 'bg-transparent border-0',
+                    html: `<div class="street-label">${street.text}</div>`,
+                    iconSize: [120, 20],
+                    iconAnchor: [60, 10]
+                })
+            }).addTo(map);
+        });
+
+        // ------------------------------------------------------------
+        // 4. Create Custom Markers & Sidebar Items
+        // ------------------------------------------------------------
+        const markersMap = {};
+        const markerGroup = L.layerGroup().addTo(map);
+
+        function createCustomIcon(loc) {
+            const pulseHtml = loc.id === 'home' ? `<div class="pulse-ring"></div>` : '';
+            return L.divIcon({
+                className: 'bg-transparent border-0',
+                html: `
+                    <div class="relative flex items-center justify-center">
+                        ${pulseHtml}
+                        <div class="custom-pin" style="background-color: ${loc.color};">
+                            <i class="fas ${loc.icon}"></i>
+                        </div>
+                    </div>
+                `,
+                iconSize: [36, 36],
+                iconAnchor: [18, 36],
+                popupAnchor: [0, -34]
+            });
+        }
+
+        function createPopupContent(loc) {
+            const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${loc.coords[0]},${loc.coords[1]}`;
+            return `
+                <div class="text-slate-800">
+                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide mb-1.5 ${loc.badgeClass}">
+                        ${loc.categoryLabel}
+                    </span>
+                    <h3 class="font-bold text-sm leading-snug mb-1">${loc.name}</h3>
+                    <p class="text-xs text-slate-600 mb-2 leading-relaxed">${loc.description}</p>
+                    <div class="bg-slate-50 border border-slate-100 rounded-lg p-2 mb-2.5 text-[11px] text-slate-700">
+                        <strong class="text-osu-orange"><i class="fas fa-lightbulb mr-1"></i>Tip:</strong> ${loc.tip}
+                    </div>
+                    <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" 
+                       class="w-full flex items-center justify-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white py-1.5 px-3 rounded-lg text-xs font-semibold transition">
+                        <i class="fab fa-google text-orange-400"></i>
+                        <span>Open in Google Maps</span>
+                    </a>
+                </div>
+            `;
+        }
+
+        function renderLocations(filterCategory = 'all') {
+            const listContainer = document.getElementById('locations-list');
+            listContainer.innerHTML = '';
+            markerGroup.clearLayers();
+
+            const filtered = filterCategory === 'all' 
+                ? locations 
+                : locations.filter(l => l.category === filterCategory);
+
+            filtered.forEach(loc => {
+                // Add marker to map
+                const marker = L.marker(loc.coords, { icon: createCustomIcon(loc) })
+                    .bindPopup(createPopupContent(loc));
+                marker.addTo(markerGroup);
+                markersMap[loc.id] = marker;
+
+                // Create sidebar card
+                const card = document.createElement('button');
+                card.className = 'w-full text-left p-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-orange-300 shadow-sm transition flex items-start space-x-3 group';
+                card.innerHTML = `
+                    <div class="w-9 h-9 rounded-lg flex-shrink-0 flex items-center justify-center text-white shadow-sm mt-0.5 transition transform group-hover:scale-105" style="background-color: ${loc.color};">
+                        <i class="fas ${loc.icon} text-sm"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">${loc.categoryLabel}</span>
+                            <i class="fas fa-chevron-right text-[10px] text-slate-300 group-hover:text-osu-orange transition"></i>
+                        </div>
+                        <h4 class="font-bold text-xs text-slate-800 truncate">${loc.name}</h4>
+                        <p class="text-[11px] text-slate-500 line-clamp-1 mt-0.5">${loc.description}</p>
+                    </div>
+                `;
+                card.addEventListener('click', () => {
+                    map.flyTo(loc.coords, 16.5, { duration: 0.8 });
+                    marker.openPopup();
+                    // Auto-close sidebar on mobile after clicking a location
+                    if (window.innerWidth < 768) {
+                        toggleMobileSidebar(false);
+                    }
+                });
+                listContainer.appendChild(card);
+            });
+        }
+
+        // Initial render
+        renderLocations('all');
+
+        // ------------------------------------------------------------
+        // 5. Category Filter Button Handling
+        // ------------------------------------------------------------
+        const filterBtns = document.querySelectorAll('.filter-btn');
+        filterBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                // Reset all button styles
+                filterBtns.forEach(b => {
+                    b.classList.remove('active', 'bg-slate-800', 'text-white', 'shadow-sm');
+                    b.classList.add('bg-slate-100', 'text-slate-600');
+                });
+                // Highlight selected button
+                btn.classList.add('active', 'bg-slate-800', 'text-white', 'shadow-sm');
+                btn.classList.remove('bg-slate-100', 'text-slate-600');
+
+                const category = btn.getAttribute('data-filter');
+                renderLocations(category);
+            });
+        });
+
+        // ------------------------------------------------------------
+        // 6. Walking Route Toggle (26 N University Place -> ATRC)
+        // ------------------------------------------------------------
+        const routeToggleBtn = document.getElementById('route-toggle-btn');
+        const routeStatusBadge = document.getElementById('route-status-badge');
+        const routeInfoBanner = document.getElementById('route-info-banner');
+
+        // Simplified walking path following the campus street grid
+        const homeToAtrcCoords = [
+            [36.1313, -97.0808], // 26 N University Place
+            [36.1288, -97.0808], // South to Hall of Fame Ave
+            [36.1288, -97.0715], // East along Hall of Fame Ave
+            [36.1260, -97.0688], // South toward Engineering North / Athletic Ave
+            [36.1254, -97.0688]  // ATRC (801 W Athletic Ave)
+        ];
+
+        let routePolyline = null;
+        let isRouteVisible = false;
+
+        routeToggleBtn.addEventListener('click', () => {
+            isRouteVisible = !isRouteVisible;
+            if (isRouteVisible) {
+                routePolyline = L.polyline(homeToAtrcCoords, {
+                    color: '#FE5C00',
+                    weight: 4.5,
+                    opacity: 0.9,
+                    dashArray: '8, 8',
+                    lineCap: 'round'
+                }).addTo(map);
+
+                map.fitBounds(routePolyline.getBounds(), { padding: [50, 50] });
+                routeStatusBadge.textContent = 'Hide';
+                routeStatusBadge.classList.replace('bg-slate-100', 'bg-osu-orange');
+                routeStatusBadge.classList.replace('text-slate-600', 'text-white');
+                routeInfoBanner.classList.remove('hidden');
+
+                if (window.innerWidth < 768) {
+                    toggleMobileSidebar(false);
+                }
+            } else {
+                if (routePolyline) {
+                    map.removeLayer(routePolyline);
+                }
+                routeStatusBadge.textContent = 'Show';
+                routeStatusBadge.classList.replace('bg-osu-orange', 'bg-slate-100');
+                routeStatusBadge.classList.replace('text-white', 'text-slate-600');
+                routeInfoBanner.classList.add('hidden');
+            }
+        });
+
+        // ------------------------------------------------------------
+        // 7. Reset Map View & Mobile Sidebar Toggle
+        // ------------------------------------------------------------
+        document.getElementById('reset-view-btn').addEventListener('click', () => {
+            map.flyTo(DEFAULT_CENTER, DEFAULT_ZOOM, { duration: 0.8 });
+        });
+
+        const sidebar = document.getElementById('sidebar');
+        const mobileToggle = document.getElementById('mobile-toggle');
+        const mobileClose = document.getElementById('mobile-close');
+
+        function toggleMobileSidebar(show) {
+            if (show) {
+                sidebar.classList.remove('-translate-x-full');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+            }
+        }
+
+        mobileToggle.addEventListener('click', () => toggleMobileSidebar(true));
+        mobileClose.addEventListener('click', () => toggleMobileSidebar(false));
+    </script>
+</body>
+</html>
